@@ -25,6 +25,7 @@ NRF_LOG_MODULE_REGISTER();
 #define PERCENT_SWEEP_TIME_MS    1800UL
 
 APP_TIMER_DEF(m_debounce_timer);
+APP_TIMER_DEF(m_second_click_debounce_timer);
 APP_TIMER_DEF(m_long_press_timer);
 APP_TIMER_DEF(m_double_click_timer);
 APP_TIMER_DEF(m_value_change_timer);
@@ -35,6 +36,7 @@ typedef enum
     BTN_DEBOUNCE_PRESS,
     BTN_PRESSED,
     BTN_WAIT_SECOND_CLICK,
+    BTN_DEBOUNCE_SECOND_PRESS,
     BTN_DOUBLE_CLICK_HOLD,
     BTN_LONG_PRESS
 } button_state_t;
@@ -123,6 +125,29 @@ static void debounce_handler(void *p_context)
     }
 }
 
+static void second_click_debounce_handler(void *p_context)
+{
+    (void)p_context;
+    if (nrf_gpio_pin_read(BUTTON_1) == 0)
+    {
+        (void)app_timer_stop(m_double_click_timer);
+        input_mode_advance();
+        NRF_LOG_INFO("Double click -> mode switched to: %s", (uint32_t)mode_name(input_mode_get()));
+
+
+        if (input_mode_get() == MODE_NONE)
+        {
+            color_storage_save(*m_p_hsv);
+        }
+
+        m_state = BTN_DOUBLE_CLICK_HOLD;
+    }
+    else
+    {
+        m_state = BTN_WAIT_SECOND_CLICK;
+    }
+}
+
 static void long_press_handler(void *p_context)
 {
     (void)p_context;
@@ -180,21 +205,8 @@ static void button_gpiote_handler(nrf_drv_gpiote_pin_t pin, nrf_gpiote_polarity_
                 APP_ERROR_CHECK(app_timer_start(m_debounce_timer, APP_TIMER_TICKS(DEBOUNCE_MS), NULL));
                 break;
             case BTN_WAIT_SECOND_CLICK:
-                (void)app_timer_stop(m_double_click_timer);
-                input_mode_advance();
-                NRF_LOG_INFO("Double click -> mode switched to: %s", (uint32_t)mode_name(input_mode_get()));
-
-                /* MODE_NONE is the "resting" mode where holding the button
-                 * does nothing to the color, so entering it is the natural
-                 * point to persist whatever color is currently shown - that
-                 * way the last color the user actually settled on survives
-                 * a power cycle. */
-                if (input_mode_get() == MODE_NONE)
-                {
-                    color_storage_save(*m_p_hsv);
-                }
-
-                m_state = BTN_DOUBLE_CLICK_HOLD;
+                m_state = BTN_DEBOUNCE_SECOND_PRESS;
+                APP_ERROR_CHECK(app_timer_start(m_second_click_debounce_timer, APP_TIMER_TICKS(DEBOUNCE_MS), NULL));
                 break;
             default:
                 break;
@@ -207,6 +219,10 @@ static void button_gpiote_handler(nrf_drv_gpiote_pin_t pin, nrf_gpiote_polarity_
             case BTN_DEBOUNCE_PRESS:
                 (void)app_timer_stop(m_debounce_timer);
                 m_state = BTN_IDLE;
+                break;
+            case BTN_DEBOUNCE_SECOND_PRESS:
+                (void)app_timer_stop(m_second_click_debounce_timer);
+                m_state = BTN_WAIT_SECOND_CLICK;
                 break;
             case BTN_PRESSED:
                 (void)app_timer_stop(m_long_press_timer);
@@ -232,6 +248,7 @@ void button_handler_init(hsv_t *p_hsv)
     m_p_hsv = p_hsv;
 
     APP_ERROR_CHECK(app_timer_create(&m_debounce_timer, APP_TIMER_MODE_SINGLE_SHOT, debounce_handler));
+    APP_ERROR_CHECK(app_timer_create(&m_second_click_debounce_timer, APP_TIMER_MODE_SINGLE_SHOT, second_click_debounce_handler));
     APP_ERROR_CHECK(app_timer_create(&m_long_press_timer, APP_TIMER_MODE_SINGLE_SHOT, long_press_handler));
     APP_ERROR_CHECK(app_timer_create(&m_double_click_timer, APP_TIMER_MODE_SINGLE_SHOT, double_click_handler));
     APP_ERROR_CHECK(app_timer_create(&m_value_change_timer, APP_TIMER_MODE_REPEATED, value_change_handler));

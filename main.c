@@ -54,14 +54,7 @@ int main(void)
 
     logs_init();
 
-    if (color_storage_load(&g_hsv))
-    {
-        NRF_LOG_INFO("Startup: restored saved color, H=%d S=%d V=%d", g_hsv.hue, g_hsv.saturation, g_hsv.value);
-    }
-    else
-    {
-        NRF_LOG_INFO("Startup: no saved color, using default H=%d S=%d V=%d", g_hsv.hue, g_hsv.saturation, g_hsv.value);
-    }
+    (void)(color_storage_load(&g_hsv));
     NRF_LOG_FLUSH();
 
     input_mode_init();

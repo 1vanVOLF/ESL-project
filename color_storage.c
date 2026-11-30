@@ -1,5 +1,7 @@
 #include "color_storage.h"
+
 #include <string.h>
+
 #include "nrfx_nvmc.h"
 
 #define NRF_LOG_MODULE_NAME cstor
@@ -7,8 +9,28 @@
 #include "nrf_log_ctrl.h"
 NRF_LOG_MODULE_REGISTER();
 
+
 #define ERASED_WORD   0xFFFFFFFFUL
+
+#define RECORD_MAGIC  0xC01A5AFEUL
+
 #define NVMC_WAIT_MAX_ITERATIONS   1000000UL
+
+
+typedef struct
+{
+    uint32_t magic;
+    hsv_t    color;
+} stored_record_t;
+
+#define RECORD_SIZE_WORDS   (sizeof(stored_record_t) / sizeof(uint32_t))
+
+_Static_assert(sizeof(hsv_t) == sizeof(uint32_t),
+               "hsv_t must pack into exactly one flash word");
+_Static_assert(sizeof(stored_record_t) % sizeof(uint32_t) == 0,
+               "stored_record_t must be a whole number of flash words");
+
+static uint32_t m_next_free_addr = COLOR_STORAGE_START_ADDR;
 
 static bool wait_for_nvmc_ready(void)
 {
@@ -22,20 +44,9 @@ static bool wait_for_nvmc_ready(void)
     return false;
 }
 
-_Static_assert(sizeof(hsv_t) == sizeof(uint32_t), "hsv_t must pack into exactly one flash word");
-
-static uint32_t m_next_free_addr = COLOR_STORAGE_START_ADDR;
-
 static bool slot_is_erased(uint32_t word)
 {
     return (word == ERASED_WORD);
-}
-
-static bool slot_holds_sane_color(hsv_t const *p_hsv)
-{
-    return (p_hsv->hue <= HUE_MAX) &&
-           (p_hsv->saturation <= PERCENT_MAX) &&
-           (p_hsv->value <= PERCENT_MAX);
 }
 
 static void erase_storage_area(void)
@@ -62,24 +73,27 @@ bool color_storage_load(hsv_t *p_hsv)
     hsv_t latest = {0};
     uint32_t next_free = COLOR_STORAGE_START_ADDR;
 
-    for (uint32_t addr = COLOR_STORAGE_START_ADDR; addr < COLOR_STORAGE_END_ADDR; addr += sizeof(uint32_t))
+    for (uint32_t addr = COLOR_STORAGE_START_ADDR;
+         addr + sizeof(stored_record_t) <= COLOR_STORAGE_END_ADDR;
+         addr += sizeof(stored_record_t))
     {
-        uint32_t raw = *(volatile uint32_t *)addr;
+        uint32_t magic = *(volatile uint32_t *)addr;
 
-        if (slot_is_erased(raw))
+        if (slot_is_erased(magic))
         {
             next_free = addr;
             break;
         }
 
-        hsv_t candidate;
-        memcpy(&candidate, &raw, sizeof(candidate));
-
-        if (slot_holds_sane_color(&candidate))
+        if (magic == RECORD_MAGIC)
         {
+            uint32_t raw_color = *(volatile uint32_t *)(addr + sizeof(uint32_t));
+            hsv_t candidate;
+            memcpy(&candidate, &raw_color, sizeof(candidate));
+
             latest = candidate;
             found_any = true;
-            next_free = addr + sizeof(uint32_t);
+            next_free = addr + sizeof(stored_record_t);
         }
         else
         {
@@ -106,27 +120,50 @@ bool color_storage_load(hsv_t *p_hsv)
 
 void color_storage_save(hsv_t hsv)
 {
-    uint32_t word;
-    memcpy(&word, &hsv, sizeof(word));
+    stored_record_t record;
+    record.magic = RECORD_MAGIC;
+    record.color = hsv;
 
-    if (m_next_free_addr >= COLOR_STORAGE_END_ADDR)
+    if (m_next_free_addr + sizeof(stored_record_t) > COLOR_STORAGE_END_ADDR)
     {
         erase_storage_area();
+
+        if (m_next_free_addr + sizeof(stored_record_t) > COLOR_STORAGE_END_ADDR)
+        {
+            NRF_LOG_ERROR("Cannot save color - storage area unusable");
+            return;
+        }
     }
 
-    if (!nrfx_nvmc_word_writable_check(m_next_free_addr, word))
-    {
-        erase_storage_area();
-    }
+    uint32_t words[RECORD_SIZE_WORDS];
+    memcpy(words, &record, sizeof(record));
 
-    nrfx_nvmc_word_write(m_next_free_addr, word);
-    if (!wait_for_nvmc_ready())
+    for (uint32_t i = 0; i < RECORD_SIZE_WORDS; i++)
     {
-        NRF_LOG_ERROR("NVMC write timed out at 0x%X", m_next_free_addr);
-        return;
+        uint32_t addr = m_next_free_addr + (i * sizeof(uint32_t));
+
+        if (!nrfx_nvmc_word_writable_check(addr, words[i]))
+        {
+            erase_storage_area();
+
+            if (m_next_free_addr + sizeof(stored_record_t) > COLOR_STORAGE_END_ADDR ||
+                !nrfx_nvmc_word_writable_check(m_next_free_addr + (i * sizeof(uint32_t)), words[i]))
+            {
+                NRF_LOG_ERROR("Cannot save color - slot still not writable");
+                return;
+            }
+            addr = m_next_free_addr + (i * sizeof(uint32_t));
+        }
+
+        nrfx_nvmc_word_write(addr, words[i]);
+        if (!wait_for_nvmc_ready())
+        {
+            NRF_LOG_ERROR("NVMC write timed out at 0x%X", addr);
+            return;
+        }
     }
 
     NRF_LOG_INFO("Saved color H=%d S=%d V=%d at 0x%X", hsv.hue, hsv.saturation, hsv.value, m_next_free_addr);
 
-    m_next_free_addr += sizeof(uint32_t);
+    m_next_free_addr += sizeof(stored_record_t);
 }
