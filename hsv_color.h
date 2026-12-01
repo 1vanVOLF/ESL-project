@@ -8,9 +8,9 @@
 
 typedef struct
 {
-    uint16_t hue;    
-    uint8_t  saturation; 
-    uint8_t  value;  
+    uint16_t hue;
+    uint8_t  saturation;
+    uint8_t  value;
 } hsv_t;
 
 typedef struct
@@ -21,5 +21,6 @@ typedef struct
 } rgb_t;
 
 rgb_t hsv_to_rgb(uint16_t h, uint8_t s, uint8_t v);
+hsv_t rgb_to_hsv(uint8_t r, uint8_t g, uint8_t b);
 
 #endif

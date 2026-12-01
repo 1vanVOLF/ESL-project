@@ -4,6 +4,7 @@ OUTPUT_DIRECTORY := _build
 
 DFU_PACKAGE := $(OUTPUT_DIRECTORY)/nrf52840_xxaa.dfu
 DFU_PORT ?= /dev/ttyACM0
+ESTC_USB_CLI_ENABLED ?= 1
 
 SDK_ROOT := /home/user/devel/esl-nsdk
 PROJ_DIR := .
@@ -62,6 +63,7 @@ SRC_FILES += \
   $(PROJ_DIR)/app_timer_tick.c \
   $(PROJ_DIR)/main.c \
   $(SDK_ROOT)/modules/nrfx/mdk/system_nrf52840.c \
+  $(PROJ_DIR)/usb_cli.c \
 
 # Include folders common to all targets
 INC_FOLDERS += \
@@ -122,6 +124,7 @@ CFLAGS += -Wno-array-bounds
 CFLAGS += -mfloat-abi=hard -mfpu=fpv4-sp-d16
 CFLAGS += -ffunction-sections -fdata-sections -fno-strict-aliasing
 CFLAGS += -fno-builtin -fshort-enums
+CFLAGS += -DESTC_USB_CLI_ENABLED=$(ESTC_USB_CLI_ENABLED)
 
 # C++ flags common to all targets
 CXXFLAGS += $(OPT)

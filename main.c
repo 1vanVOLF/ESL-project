@@ -12,6 +12,10 @@
 #include "color_storage.h"
 #include "logs.h"
 
+#if ESTC_USB_CLI_ENABLED
+#include "usb_cli.h"
+#endif
+
 #include "nrf_log.h"
 #include "nrf_log_ctrl.h"
 #include "app_usbd.h"
@@ -48,27 +52,31 @@ int main(void)
     ret_code_t err_code;
 
     clock_init();
-
     err_code = app_timer_init();
     APP_ERROR_CHECK(err_code);
 
-    logs_init();
+    logs_init();                 
 
-    (void)(color_storage_load(&g_hsv));
+    (void)color_storage_load(&g_hsv);
     NRF_LOG_FLUSH();
 
     input_mode_init();
     button_handler_init(&g_hsv);
     rgb_led_init();
-
     rgb_led_set_hsv(g_hsv);
 
+#if ESTC_USB_CLI_ENABLED
+    usb_cli_init(&g_hsv);        
+#endif
 
     app_timer_tick_init(on_app_tick);
 
     while (true)
     {
+#if ESTC_USB_CLI_ENABLED
         while (app_usbd_event_queue_process()) {}
+        usb_cli_process();
+#endif
         NRF_LOG_PROCESS();
         NRF_LOG_FLUSH();
     }
