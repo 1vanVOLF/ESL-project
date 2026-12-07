@@ -61,9 +61,9 @@ SRC_FILES += \
   $(PROJ_DIR)/button_handler.c \
   $(PROJ_DIR)/color_storage.c \
   $(PROJ_DIR)/app_timer_tick.c \
-  $(PROJ_DIR)/main.c \
-  $(SDK_ROOT)/modules/nrfx/mdk/system_nrf52840.c \
   $(PROJ_DIR)/usb_cli.c \
+  $(PROJ_DIR)/main.c \
+  $(SDK_ROOT)/modules/nrfx/mdk/system_nrf52840.c
 
 # Include folders common to all targets
 INC_FOLDERS += \
@@ -106,7 +106,6 @@ LIB_FILES += \
 # Optimization flags
 OPT = -O3 -g3
 
-
 # C flags common to all targets
 CFLAGS += $(OPT)
 CFLAGS += -DBOARD_CUSTOM
@@ -125,6 +124,7 @@ CFLAGS += -mfloat-abi=hard -mfpu=fpv4-sp-d16
 CFLAGS += -ffunction-sections -fdata-sections -fno-strict-aliasing
 CFLAGS += -fno-builtin -fshort-enums
 CFLAGS += -DESTC_USB_CLI_ENABLED=$(ESTC_USB_CLI_ENABLED)
+CFLAGS += -DLOG_BACKEND_USB_INIT_STACK=1
 
 # C++ flags common to all targets
 CXXFLAGS += $(OPT)
@@ -155,7 +155,6 @@ nrf52840_xxaa: CFLAGS += -D__STACK_SIZE=8192
 nrf52840_xxaa: ASMFLAGS += -D__HEAP_SIZE=8192
 nrf52840_xxaa: ASMFLAGS += -D__STACK_SIZE=8192
 
-
 LIB_FILES += -lc -lnosys -lm
 
 .PHONY: default help
@@ -175,7 +174,7 @@ include $(TEMPLATE_PATH)/Makefile.common
 
 $(foreach target, $(TARGETS), $(call define_target, $(target)))
 
-.PHONY: dfu
+.PHONY: dfu dfu_package rebuild-dfu
 
 dfu_package: $(DFU_PACKAGE)
 
@@ -190,3 +189,12 @@ $(DFU_PACKAGE): $(OUTPUT_DIRECTORY)/nrf52840_xxaa.hex
 dfu: $(DFU_PACKAGE)
 	@echo Performing DFU with generated package
 	nrfutil dfu usb-serial -pkg $< -p $(DFU_PORT) -b 115200
+
+# Clean rebuild and flash with a single ESTC_USB_CLI_ENABLED value.
+# Usage:
+#   make rebuild-dfu ESTC_USB_CLI_ENABLED=1 DFU_PORT=/dev/ttyACM0
+#   make rebuild-dfu ESTC_USB_CLI_ENABLED=0 DFU_PORT=/dev/ttyACM0
+rebuild-dfu:
+	$(MAKE) clean
+	$(MAKE) ESTC_USB_CLI_ENABLED=$(ESTC_USB_CLI_ENABLED)
+	$(MAKE) dfu ESTC_USB_CLI_ENABLED=$(ESTC_USB_CLI_ENABLED) DFU_PORT=$(DFU_PORT)

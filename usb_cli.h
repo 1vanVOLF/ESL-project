@@ -8,6 +8,6 @@
 void usb_cli_init(hsv_t *p_hsv);
 void usb_cli_process(void);
 
-#endif /* ESTC_USB_CLI_ENABLED */
+#endif
 
-#endif /* USB_CLI_H */
+#endif
