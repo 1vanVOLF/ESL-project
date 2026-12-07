@@ -85,10 +85,9 @@ static cli_context_t m_cli =
 
 static hsv_t *m_p_hsv = NULL;
 
-/* Non-blocking TX ring buffer */
 static uint8_t  m_tx_buf[CLI_TX_BUF_SIZE];
-static uint16_t m_tx_head = 0;   /* write index */
-static uint16_t m_tx_tail = 0;   /* read index */
+static uint16_t m_tx_head = 0;
+static uint16_t m_tx_tail = 0;
 
 static void cli_fsm(cli_event_t event);
 static void cli_state_sleep(cli_event_t event);
@@ -125,7 +124,6 @@ static const cli_state_handler_t m_state_handlers[CLI_STATE_COUNT] =
 APP_USBD_CDC_ACM_GLOBAL_DEF(m_app_cdc_acm_cli, cli_usb_ev_handler, CLI_CDC_COMM_INTERFACE, CLI_CDC_DATA_INTERFACE,
                             CLI_CDC_COMM_EPIN, CLI_CDC_DATA_EPIN, CLI_CDC_DATA_EPOUT, APP_USBD_CDC_COMM_PROTOCOL_NONE);
 
-/* ---- TX ring buffer (non-blocking, main-loop only) -------------------- */
 
 static void cli_queue_tx(const char *s, size_t len)
 {
@@ -135,7 +133,6 @@ static void cli_queue_tx(const char *s, size_t len)
         uint16_t next = (uint16_t)((m_tx_head + 1u) % CLI_TX_BUF_SIZE);
         if (next == m_tx_tail)
         {
-            /* buffer full: drop (or could block); dropping is safer than deadlock */
             return;
         }
         m_tx_buf[m_tx_head] = (uint8_t)s[i];
@@ -162,7 +159,7 @@ static void cli_tx_flush(void)
         }
         else
         {
-            break; /* BUSY: try again next main-loop iteration */
+            break;
         }
     }
 }
@@ -177,7 +174,6 @@ static void cli_erase_input(void)
     m_cli.cmd_overflow = false;
 }
 
-/* ---- FSM -------------------------------------------------------------- */
 
 static void cli_fsm(cli_event_t event)
 {
@@ -267,7 +263,6 @@ static void cli_state_receiving(cli_event_t event)
         default:
             if (ch >= 0x20 && ch < 0x7F)
             {
-                /* echo via TX ring, not directly from ISR */
                 cli_queue_tx(&ch, 1);
 
                 if (!m_cli.cmd_ready && m_cli.cmd_len < (CLI_CMD_SIZE - 1))
@@ -302,7 +297,6 @@ static void cli_state_execution(cli_event_t event)
     m_cli.state     = CLI_STATE_RECEIVING;
 }
 
-/* ---- command parsing -------------------------------------------------- */
 
 static bool cli_parse_uint(const char *s, uint32_t min, uint32_t max, uint32_t *out)
 {
@@ -423,7 +417,6 @@ static void cli_cmd_help(char **argv, uint32_t argc)
     }
 }
 
-/* ---- USB event handler ------------------------------------------------ */
 
 static void cli_usb_ev_handler(app_usbd_class_inst_t const *p_inst, app_usbd_cdc_acm_user_event_t event)
 {
@@ -458,7 +451,6 @@ static void cli_usb_ev_handler(app_usbd_class_inst_t const *p_inst, app_usbd_cdc
     }
 }
 
-/* ---- public API ------------------------------------------------------- */
 
 
 void usb_cli_init(hsv_t *p_hsv)
@@ -477,14 +469,12 @@ void usb_cli_init(hsv_t *p_hsv)
 
 void usb_cli_process(void)
 {
-    /* Send pending TX bytes (main loop only, non-blocking) */
     cli_tx_flush();
 
-    /* Execute a fully-received command */
     if (m_cli.state == CLI_STATE_EXECUTION && m_cli.cmd_ready)
     {
         cli_fsm(CLI_EVT_EXECUTE);
     }
 }
 
-#endif /* ESTC_USB_CLI_ENABLED */
+#endif

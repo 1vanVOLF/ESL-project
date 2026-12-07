@@ -18,13 +18,9 @@
 
 #include "nrf_log.h"
 #include "nrf_log_ctrl.h"
-#include "app_usbd.h"
 
 #if !NRF_LOG_ENABLED
 #error "NRF_LOG is DISABLED - app_config.h not picked up!"
-#endif
-#if !NRF_LOG_BACKEND_USB_ENABLED
-#error "USB log backend is DISABLED!"
 #endif
 
 static hsv_t g_hsv = {
@@ -54,20 +50,11 @@ int main(void)
     err_code = app_timer_init();
     APP_ERROR_CHECK(err_code);
 
-    /* Log backend: app_usbd_init + class_append(log).
-       With APP_USBD_CONFIG_POWER_EVENTS_PROCESS=1, enable/start happen
-       later via ev_state_proc on POWER_DETECTED/POWER_READY,
-       so USBD is initialized but NOT enabled here. */
     logs_init();
 
 #if ESTC_USB_CLI_ENABLED
-    /* USBD initialized, not enabled: append CLI CDC ACM class now. */
     usb_cli_init(&g_hsv);
 #endif
-
-    /* Do NOT call app_usbd_enable/start here — ev_state_proc does it on
-       POWER events. (If you want a safety net, you can check and call,
-       but with POWER_EVENTS_PROCESS=1 it's handled by the log backend.) */
 
     (void)color_storage_load(&g_hsv);
     NRF_LOG_FLUSH();
@@ -81,10 +68,9 @@ int main(void)
 
     while (true)
     {
-        while (app_usbd_event_queue_process()) {}
+        logs_process();
 #if ESTC_USB_CLI_ENABLED
         usb_cli_process();
 #endif
-        NRF_LOG_PROCESS();
     }
 }
