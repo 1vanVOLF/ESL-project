@@ -139,6 +139,7 @@ APP_USBD_CDC_ACM_GLOBAL_DEF(m_app_cdc_acm_cli, cli_usb_ev_handler, CLI_CDC_COMM_
                             CLI_CDC_COMM_EPIN, CLI_CDC_DATA_EPIN, CLI_CDC_DATA_EPOUT, APP_USBD_CDC_COMM_PROTOCOL_NONE);
 
 
+/* Добавляет байты в кольцевой буфер передачи; используется ответами USB CLI. */
 static void cli_queue_tx(const char *s, size_t len)
 {
     if (s == NULL || len == 0) return;
@@ -154,11 +155,13 @@ static void cli_queue_tx(const char *s, size_t len)
     }
 }
 
+/* Добавляет строку в очередь передачи USB CLI; обертка над cli_queue_tx для текстовых ответов. */
 static void cli_queue_str(const char *s)
 {
     if (s != NULL) cli_queue_tx(s, strlen(s));
 }
 
+/* Передает доступную часть очереди через USB CDC; вызывается из usb_cli_process. */
 static void cli_tx_flush(void)
 {
     if (m_tx_busy) return;
@@ -178,6 +181,7 @@ static void cli_tx_flush(void)
     }
 }
 
+/* Очищает текущую команду и сообщает терминалу стереть строку ввода. */
 static void cli_erase_input(void)
 {
     if (m_cli.cmd_len > 0)
@@ -189,6 +193,7 @@ static void cli_erase_input(void)
 }
 
 
+/* Направляет событие текущему состоянию CLI и отдельно обрабатывает закрытие порта. */
 static void cli_fsm(cli_event_t event)
 {
     if (event == CLI_EVT_PORT_CLOSE)
@@ -199,6 +204,7 @@ static void cli_fsm(cli_event_t event)
     m_state_handlers[m_cli.state](event);
 }
 
+/* Переводит CLI из ожидания в прием команды после открытия USB CDC-порта. */
 static void cli_state_sleep(cli_event_t event)
 {
     if (event != CLI_EVT_PORT_OPEN) return;
@@ -212,6 +218,7 @@ static void cli_state_sleep(cli_event_t event)
     (void)app_usbd_cdc_acm_read(&m_app_cdc_acm_cli, m_cli.rx_byte, CLI_READ_SIZE);
 }
 
+/* Принимает символы команды, обрабатывает редактирование строки и сигнализирует о готовой команде. */
 static void cli_state_receiving(cli_event_t event)
 {
     if (event != CLI_EVT_RX_CHAR) return;
@@ -292,6 +299,7 @@ static void cli_state_receiving(cli_event_t event)
     }
 }
 
+/* Выполняет готовую команду или сообщает о переполнении, затем возвращает CLI к приему ввода. */
 static void cli_state_execution(cli_event_t event)
 {
     if (event != CLI_EVT_EXECUTE) return;
@@ -312,6 +320,7 @@ static void cli_state_execution(cli_event_t event)
 }
 
 
+/* Проверяет, что строка содержит целое число в заданном диапазоне; используется разборщиками команд. */
 static bool cli_parse_uint(const char *s, uint32_t min, uint32_t max, uint32_t *out)
 {
     if (s == NULL || out == NULL || s[0] == '\0' || min > max) return false;
@@ -328,6 +337,7 @@ static bool cli_parse_uint(const char *s, uint32_t min, uint32_t max, uint32_t *
     return true;
 }
 
+/* Разбивает строку на аргументы и вызывает обработчик найденной команды из таблицы CLI. */
 static void cli_execute(char *command)
 {
     strncpy(m_cli.last_cmd, command, CLI_CMD_SIZE - 1);
@@ -356,6 +366,7 @@ static void cli_execute(char *command)
     cli_queue_str("Unknown command\r\n");
 }
 
+/* Проверяет аргументы команды RGB, задает текущий цвет и сохраняет его; вызывается диспетчером CLI. */
 static void cli_cmd_rgb(char **argv, uint32_t argc)
 {
     if (argc != 4)
@@ -384,6 +395,7 @@ static void cli_cmd_rgb(char **argv, uint32_t argc)
     NRF_LOG_INFO("CLI RGB -> H=%d S=%d V=%d", m_p_hsv->hue, m_p_hsv->saturation, m_p_hsv->value);
 }
 
+/* Проверяет аргументы команды HSV, обновляет текущий цвет и сохраняет его; вызывается диспетчером CLI. */
 static void cli_cmd_hsv(char **argv, uint32_t argc)
 {
     if (argc != 4)
@@ -414,6 +426,7 @@ static void cli_cmd_hsv(char **argv, uint32_t argc)
     NRF_LOG_INFO("CLI HSV -> H=%d S=%d V=%d", m_p_hsv->hue, m_p_hsv->saturation, m_p_hsv->value);
 }
 
+/* Выводит список поддерживаемых команд и их описания; вызывается командой help. */
 static void cli_cmd_help(char **argv, uint32_t argc)
 {
     (void)argv;
@@ -431,6 +444,7 @@ static void cli_cmd_help(char **argv, uint32_t argc)
     }
 }
 
+/* Преобразует RGB-аргументы в HSV и сохраняет цвет под заданным именем. */
 static void cli_cmd_add_rgb_color(char **argv, uint32_t argc)
 {
     if (argc != 5)
@@ -458,6 +472,7 @@ static void cli_cmd_add_rgb_color(char **argv, uint32_t argc)
     cli_queue_str("Color saved\r\n");
 }
 
+/* Сохраняет переданные HSV-значения под именем из аргументов команды. */
 static void cli_cmd_add_hsv_color(char **argv, uint32_t argc)
 {
     if (argc != 5)
@@ -490,6 +505,7 @@ static void cli_cmd_add_hsv_color(char **argv, uint32_t argc)
     cli_queue_str("Color saved\r\n");
 }
 
+/* Сохраняет текущий HSV-цвет под заданным именем; вызывается командой add_current_color. */
 static void cli_cmd_add_current_color(char **argv, uint32_t argc)
 {
     if (argc != 2)
@@ -507,6 +523,7 @@ static void cli_cmd_add_current_color(char **argv, uint32_t argc)
     cli_queue_str("Current color saved\r\n");
 }
 
+/* Удаляет именованный цвет из хранилища; вызывается командой del_color. */
 static void cli_cmd_del_color(char **argv, uint32_t argc)
 {
     if (argc != 2)
@@ -524,6 +541,7 @@ static void cli_cmd_del_color(char **argv, uint32_t argc)
     cli_queue_str("Color deleted\r\n");
 }
 
+/* Загружает именованный цвет в текущие настройки и сохраняет его как последний цвет. */
 static void cli_cmd_apply_color(char **argv, uint32_t argc)
 {
     if (argc != 2)
@@ -542,6 +560,7 @@ static void cli_cmd_apply_color(char **argv, uint32_t argc)
     cli_queue_str("Color applied\r\n");
 }
 
+/* Выводит количество и значения сохраненных цветов; вызывается командой list_colors. */
 static void cli_cmd_list_colors(char **argv, uint32_t argc)
 {
     (void)argv;
@@ -576,6 +595,7 @@ static void cli_cmd_list_colors(char **argv, uint32_t argc)
 }
 
 
+/* Передает события открытия, закрытия, приема и завершения отправки в обработчики USB CLI. */
 static void cli_usb_ev_handler(app_usbd_class_inst_t const *p_inst, app_usbd_cdc_acm_user_event_t event)
 {
     (void)p_inst;
@@ -624,6 +644,7 @@ static void cli_usb_ev_handler(app_usbd_class_inst_t const *p_inst, app_usbd_cdc
 
 
 
+/* Подключает USB CDC-интерфейс CLI и сохраняет ссылку на изменяемый текущий цвет. */
 void usb_cli_init(hsv_t *p_hsv)
 {
     m_p_hsv = p_hsv;
@@ -638,6 +659,7 @@ void usb_cli_init(hsv_t *p_hsv)
     NRF_LOG_INFO("USB CLI class added (IF %d/%d)", CLI_CDC_COMM_INTERFACE, CLI_CDC_DATA_INTERFACE);
 }
 
+/* Обслуживает очередь передачи и запускает выполнение принятой команды из основного цикла. */
 void usb_cli_process(void)
 {
     cli_tx_flush();

@@ -53,6 +53,7 @@ static named_color_snapshot_t m_named_colors;
 static uint32_t m_named_next_free_addr = NAMED_COLOR_PAGE_ADDR;
 static bool m_named_colors_loaded;
 
+/* Ожидает завершения операции NVMC с ограничением по времени; используется при чтении/записи флеш-памяти. */
 static bool wait_for_nvmc_ready(void)
 {
     for (uint32_t i = 0; i < NVMC_WAIT_MAX_ITERATIONS; i++)
@@ -65,11 +66,13 @@ static bool wait_for_nvmc_ready(void)
     return false;
 }
 
+/* Проверяет, содержит ли слово флеш-памяти значение стертой ячейки. */
 static bool slot_is_erased(uint32_t word)
 {
     return (word == ERASED_WORD);
 }
 
+/* Стирает страницы хранилища текущего цвета и сбрасывает указатель записи. */
 static void erase_storage_area(void)
 {
     NRF_LOG_WARNING("Storage area full - erasing %d page(s)", COLOR_STORAGE_PAGE_COUNT);
@@ -88,6 +91,7 @@ static void erase_storage_area(void)
     m_next_free_addr = COLOR_STORAGE_START_ADDR;
 }
 
+/* Загружает последний сохраненный цвет из флеш-памяти; вызывается при запуске для восстановления HSV. */
 bool color_storage_load(hsv_t *p_hsv)
 {
     bool found_any = false;
@@ -139,6 +143,7 @@ bool color_storage_load(hsv_t *p_hsv)
     return found_any;
 }
 
+/* Добавляет текущий HSV в журнал флеш-памяти; используется CLI и обработчиком кнопки для сохранения цвета. */
 void color_storage_save(hsv_t hsv)
 {
     stored_record_t record;
@@ -189,6 +194,7 @@ void color_storage_save(hsv_t hsv)
     m_next_free_addr += sizeof(stored_record_t);
 }
 
+/* Проверяет формат имени сохраненного цвета; используется перед чтением и изменением списка цветов. */
 static bool named_color_name_valid(const char *name)
 {
     if (name == NULL || name[0] == '\0') return false;
@@ -210,6 +216,7 @@ static bool named_color_name_valid(const char *name)
     return true;
 }
 
+/* Вычисляет контрольную сумму снимка списка именованных цветов для проверки целостности. */
 static uint32_t named_color_checksum(const named_color_snapshot_t *p_snapshot)
 {
     uint32_t checksum = 2166136261UL;
@@ -238,6 +245,7 @@ static uint32_t named_color_checksum(const named_color_snapshot_t *p_snapshot)
     return checksum;
 }
 
+/* Проверяет метаданные, контрольную сумму и уникальность имен снимка из флеш-памяти. */
 static bool named_color_snapshot_valid(const named_color_snapshot_t *p_snapshot)
 {
     if (p_snapshot->magic != NAMED_COLOR_RECORD_MAGIC ||
@@ -265,6 +273,7 @@ static bool named_color_snapshot_valid(const named_color_snapshot_t *p_snapshot)
     return true;
 }
 
+/* Однократно загружает последний корректный снимок именованных цветов; вызывается API списка цветов. */
 static void named_colors_load(void)
 {
     if (m_named_colors_loaded) return;
@@ -308,6 +317,7 @@ static void named_colors_load(void)
     m_named_colors_loaded = true;
 }
 
+/* Записывает новый снимок списка во флеш-память и обновляет состояние только после успешной записи. */
 static bool named_colors_save(void)
 {
     named_color_snapshot_t snapshot = m_named_colors;
@@ -368,6 +378,7 @@ static bool named_colors_save(void)
     return true;
 }
 
+/* Ищет именованный цвет и копирует его в выходной параметр; используется командой apply_color. */
 bool color_storage_named_get(const char *name, hsv_t *p_hsv)
 {
     if (!named_color_name_valid(name) || p_hsv == NULL) return false;
@@ -385,6 +396,7 @@ bool color_storage_named_get(const char *name, hsv_t *p_hsv)
     return false;
 }
 
+/* Добавляет именованный цвет или обновляет существующий; вызывается командами добавления в USB CLI. */
 bool color_storage_named_set(const char *name, hsv_t hsv)
 {
     if (!named_color_name_valid(name)) return false;
@@ -417,6 +429,7 @@ bool color_storage_named_set(const char *name, hsv_t hsv)
     return true;
 }
 
+/* Удаляет цвет по имени и сохраняет обновленный список; вызывается командой del_color. */
 bool color_storage_named_delete(const char *name)
 {
     if (!named_color_name_valid(name)) return false;
@@ -447,12 +460,14 @@ bool color_storage_named_delete(const char *name)
     return true;
 }
 
+/* Возвращает число сохраненных именованных цветов; используется USB CLI при выводе списка. */
 uint32_t color_storage_named_count(void)
 {
     named_colors_load();
     return m_named_colors.count;
 }
 
+/* Копирует цвет по индексу в выходную структуру; используется для построчного вывода USB CLI. */
 bool color_storage_named_get_at(uint32_t index, color_storage_named_color_t *p_color)
 {
     if (p_color == NULL) return false;

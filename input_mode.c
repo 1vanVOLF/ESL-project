@@ -13,6 +13,7 @@ static input_mode_t g_mode = MODE_NONE;
 static bool     g_led1_on = false;
 static uint32_t g_led1_timer_ms = 0;
 
+/* Устанавливает логический уровень индикатора режима с учетом активного низкого уровня GPIO. */
 static void led1_set(bool on)
 {
     if (on)
@@ -25,22 +26,26 @@ static void led1_set(bool on)
     }
 }
 
+/* Настраивает GPIO индикатора режима и переводит его в выключенное состояние при запуске. */
 void input_mode_init(void)
 {
     nrf_gpio_cfg_output(LED1_G);
     led1_set(false);
 }
 
+/* Переключает режим ввода на следующий по кругу; вызывается после распознанного двойного нажатия. */
 void input_mode_advance(void)
 {
     g_mode = (input_mode_t)((g_mode + 1) % MODE_COUNT);
 }
 
+/* Возвращает текущий режим ввода; используется обработчиком кнопки и логикой изменения цвета. */
 input_mode_t input_mode_get(void)
 {
     return g_mode;
 }
 
+/* Обновляет индикатор в соответствии с режимом: выключает, включает или мигает с нужной частотой. */
 void input_mode_led_update(uint32_t dt_ms)
 {
     switch (g_mode)

@@ -1,6 +1,7 @@
 #include "hsv_color.h"
 #include <math.h>
 
+/* Преобразует HSV в RGB; используется драйвером светодиода перед настройкой PWM-каналов. */
 rgb_t hsv_to_rgb(uint16_t h, uint8_t s, uint8_t v)
 {
     rgb_t rgb;
@@ -51,6 +52,7 @@ rgb_t hsv_to_rgb(uint16_t h, uint8_t s, uint8_t v)
     return rgb;
 }
 
+/* Преобразует RGB в HSV; используется USB CLI при задании цвета в RGB-формате. */
 hsv_t rgb_to_hsv(uint8_t r, uint8_t g, uint8_t b)
 {
     hsv_t hsv;

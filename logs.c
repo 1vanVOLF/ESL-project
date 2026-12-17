@@ -49,6 +49,7 @@ APP_USBD_CDC_ACM_GLOBAL_DEF(m_log_cdc_acm,
                             NRFX_USBD_EPOUT(LOG_BACKEND_USB_CDC_ACM_DATA_EPOUT),
                             APP_USBD_CDC_COMM_PROTOCOL_AT_V250);
 
+/* Управляет запуском и остановкой USB-устройства по событиям питания; вызывается USB-драйвером. */
 static void usbd_user_event_handler(app_usbd_event_type_t event)
 {
     switch (event)
@@ -81,6 +82,7 @@ static const app_usbd_config_t m_usbd_config =
     .ev_state_proc = usbd_user_event_handler,
 };
 
+/* Копирует форматируемые байты журнала в кольцевой буфер для передачи через USB CDC. */
 static void log_backend_write(void const *p_context, char const *p_buffer, size_t length)
 {
     (void)p_context;
@@ -104,6 +106,7 @@ static void log_backend_write(void const *p_context, char const *p_buffer, size_
     }
 }
 
+/* Форматирует запись NRF_LOG и добавляет ее в буфер, откатывая запись при переполнении. */
 static void log_backend_put(nrf_log_backend_t const *p_backend, nrf_log_entry_t *p_entry)
 {
     m_log_entry_start = m_log_tx_head;
@@ -121,16 +124,19 @@ static void log_backend_put(nrf_log_backend_t const *p_backend, nrf_log_entry_t 
     }
 }
 
+/* Реализует операцию сброса backend журнала; передача буфера выполняется в logs_process. */
 static void log_backend_flush(nrf_log_backend_t const *p_backend)
 {
     (void)p_backend;
 }
 
+/* Обрабатывает запрос аварийного режима backend; в текущей конфигурации дополнительных действий нет. */
 static void log_backend_panic_set(nrf_log_backend_t const *p_backend)
 {
     (void)p_backend;
 }
 
+/* Обновляет состояние USB-канала и буфера по событиям CDC; вызывается USB CDC-драйвером. */
 static void log_usb_user_event_handler(app_usbd_class_inst_t const *p_inst,
                                        app_usbd_cdc_acm_user_event_t event)
 {
@@ -164,6 +170,7 @@ static void log_usb_user_event_handler(app_usbd_class_inst_t const *p_inst,
     }
 }
 
+/* Отправляет очередную порцию журнала через USB CDC, если порт открыт и передача свободна. */
 static void log_tx_process(void)
 {
     if (!m_log_port_open || m_log_tx_busy || m_log_tx_head == m_log_tx_tail)
@@ -193,6 +200,7 @@ static void log_tx_process(void)
     }
 }
 
+/* Инициализирует NRF_LOG, USB CDC и USB backend для вывода журналов через последовательный порт. */
 void logs_init(void)
 {
     ret_code_t err_code = NRF_LOG_INIT(NULL);
@@ -215,6 +223,7 @@ void logs_init(void)
     nrf_log_backend_enable(&m_log_backend);
 }
 
+/* Обрабатывает очередь событий USB, записи NRF_LOG и передачу буфера; вызывается в основном цикле. */
 void logs_process(void)
 {
     (void)app_usbd_event_queue_process();

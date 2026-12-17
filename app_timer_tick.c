@@ -7,6 +7,7 @@ APP_TIMER_DEF(m_app_tick_timer);
 
 static app_tick_callback_t m_callback;
 
+/* Передает вызывающему коду интервал тика; вызывается обработчиком повторяющегося таймера SDK. */
 static void app_tick_handler(void * p_context)
 {
     (void)p_context;
@@ -17,6 +18,7 @@ static void app_tick_handler(void * p_context)
     }
 }
 
+/* Создает периодический таймер и сохраняет callback, который вызывается при каждом тике. */
 void app_timer_tick_init(app_tick_callback_t callback)
 {
     m_callback = callback;

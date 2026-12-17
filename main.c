@@ -29,6 +29,7 @@ static hsv_t g_hsv = {
     .value      = DEFAULT_VALUE
 };
 
+/* Запускает часы; используется при старте приложения для таймеров и периферии. */
 static void clock_init(void)
 {
     ret_code_t err_code = nrf_drv_clock_init();
@@ -37,12 +38,14 @@ static void clock_init(void)
     while (!nrf_drv_clock_lfclk_is_running()) { __WFE(); }
 }
 
+/* Обновляет выбранный режим ввода и RGB-светодиод; вызывается периодическим таймером приложения. */
 static void on_app_tick(uint32_t dt_ms)
 {
     input_mode_led_update(dt_ms);
     rgb_led_set_hsv(g_hsv);
 }
 
+/* Инициализирует периферию и модули приложения, затем постоянно обрабатывает фоновые события. */
 int main(void)
 {
     ret_code_t err_code;

@@ -18,6 +18,7 @@ static nrf_pwm_sequence_t const    m_pwm_sequence =
     .end_delay           = 0
 };
 
+/* Настраивает PWM для трех каналов RGB-светодиода; вызывается при инициализации приложения. */
 void rgb_led_init(void)
 {
     nrfx_pwm_config_t const config =
@@ -46,6 +47,7 @@ void rgb_led_init(void)
 }
 
 
+/* Записывает значения RGB в PWM-последовательность и запускает ее повторное воспроизведение. */
 static void rgb_led_write(rgb_t rgb)
 {
     m_pwm_seq_values.channel_0 = rgb.r;
@@ -56,6 +58,7 @@ static void rgb_led_write(rgb_t rgb)
     (void)nrfx_pwm_simple_playback(&m_pwm0, &m_pwm_sequence, 1, NRFX_PWM_FLAG_LOOP);
 }
 
+/* Преобразует HSV в RGB и обновляет PWM только при фактическом изменении цвета. */
 void rgb_led_set_hsv(hsv_t hsv)
 {
     static bool  s_have_prev = false;

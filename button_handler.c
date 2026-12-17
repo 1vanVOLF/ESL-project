@@ -45,6 +45,7 @@ static button_state_t m_state = BTN_IDLE;
 static hsv_t *m_p_hsv;
 static uint32_t m_value_log_acc_ms = 0;
 
+/* Возвращает название режима для сообщений журнала; используется обработчиками кнопки. */
 static const char *mode_name(input_mode_t mode)
 {
     switch (mode)
@@ -57,6 +58,7 @@ static const char *mode_name(input_mode_t mode)
     }
 }
 
+/* Плавно изменяет HSV-параметр активного режима; вызывается при удержании кнопки. */
 static void advance_active_value(uint32_t dt_ms, hsv_t *p_hsv)
 {
     static uint32_t hue_acc = 0;
@@ -111,6 +113,7 @@ static void advance_active_value(uint32_t dt_ms, hsv_t *p_hsv)
     }
 }
 
+/* Завершает антидребезг первого нажатия и при подтверждении запускает таймер удержания. */
 static void debounce_handler(void *p_context)
 {
     (void)p_context;
@@ -125,6 +128,7 @@ static void debounce_handler(void *p_context)
     }
 }
 
+/* Проверяет второе нажатие после антидребезга, переключает режим и сохраняет цвет при выходе из режимов. */
 static void second_click_debounce_handler(void *p_context)
 {
     (void)p_context;
@@ -148,6 +152,7 @@ static void second_click_debounce_handler(void *p_context)
     }
 }
 
+/* Подтверждает длительное нажатие и запускает изменение параметра, если режим ввода активен. */
 static void long_press_handler(void *p_context)
 {
     (void)p_context;
@@ -162,6 +167,7 @@ static void long_press_handler(void *p_context)
     }
 }
 
+/* Завершает ожидание второго нажатия; вызывается по истечении окна двойного нажатия. */
 static void double_click_handler(void *p_context)
 {
     (void)p_context;
@@ -171,6 +177,7 @@ static void double_click_handler(void *p_context)
     }
 }
 
+/* Меняет HSV-параметр во время удержания и периодически выводит его значение в журнал. */
 static void value_change_handler(void *p_context)
 {
     (void)p_context;
@@ -191,6 +198,7 @@ static void value_change_handler(void *p_context)
     }
 }
 
+/* Обрабатывает фронты GPIO-кнопки и переводит автомат состояний между нажатием, удержанием и кликами. */
 static void button_gpiote_handler(nrf_drv_gpiote_pin_t pin, nrf_gpiote_polarity_t action)
 {
     (void)action;
@@ -243,6 +251,7 @@ static void button_gpiote_handler(nrf_drv_gpiote_pin_t pin, nrf_gpiote_polarity_
     }
 }
 
+/* Создает таймеры кнопки и включает GPIO-прерывание; вызывается при инициализации приложения. */
 void button_handler_init(hsv_t *p_hsv)
 {
     m_p_hsv = p_hsv;
