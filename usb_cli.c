@@ -23,9 +23,9 @@ NRF_LOG_MODULE_REGISTER();
 #define CLI_CDC_DATA_EPOUT      NRF_DRV_USBD_EPOUT4
 
 #define CLI_READ_SIZE   1
-#define CLI_CMD_SIZE    32
-#define CLI_ARGS_COUNT  4
-#define CLI_CMD_COUNT   3
+#define CLI_CMD_SIZE    64
+#define CLI_ARGS_COUNT  6
+#define CLI_CMD_COUNT   9
 
 #define CLI_ESC_INPUT   0
 #define CLI_ESC_MODE    1
@@ -34,7 +34,7 @@ NRF_LOG_MODULE_REGISTER();
 #define CLI_CLEAR_LINE_SEQ      "\r\x1B[2K"
 #define CLI_CLEAR_LINE_SEQ_LEN  (sizeof(CLI_CLEAR_LINE_SEQ) - 1)
 
-#define CLI_TX_BUF_SIZE 256
+#define CLI_TX_BUF_SIZE 512
 
 typedef enum
 {
@@ -88,6 +88,8 @@ static hsv_t *m_p_hsv = NULL;
 static uint8_t  m_tx_buf[CLI_TX_BUF_SIZE];
 static uint16_t m_tx_head = 0;
 static uint16_t m_tx_tail = 0;
+static uint16_t m_tx_size = 0;
+static bool     m_tx_busy = false;
 
 static void cli_fsm(cli_event_t event);
 static void cli_state_sleep(cli_event_t event);
@@ -98,6 +100,12 @@ static void cli_execute(char *command);
 static void cli_cmd_rgb(char **argv, uint32_t argc);
 static void cli_cmd_hsv(char **argv, uint32_t argc);
 static void cli_cmd_help(char **argv, uint32_t argc);
+static void cli_cmd_add_rgb_color(char **argv, uint32_t argc);
+static void cli_cmd_add_hsv_color(char **argv, uint32_t argc);
+static void cli_cmd_add_current_color(char **argv, uint32_t argc);
+static void cli_cmd_del_color(char **argv, uint32_t argc);
+static void cli_cmd_apply_color(char **argv, uint32_t argc);
+static void cli_cmd_list_colors(char **argv, uint32_t argc);
 
 static void cli_queue_tx(const char *s, size_t len);
 static void cli_queue_str(const char *s);
@@ -112,6 +120,12 @@ static const cli_command_t m_commands[CLI_CMD_COUNT] =
     { "RGB",  "RGB <red> <green> <blue> - set current color (0..255)", cli_cmd_rgb  },
     { "HSV",  "HSV <hue> <saturation> <value> - set current color (H 0..359, S/V 0..100)", cli_cmd_hsv  },
     { "help", "help - print information about supported commands", cli_cmd_help },
+    { "add_rgb_color", "add_rgb_color <r> <g> <b> <color_name>", cli_cmd_add_rgb_color },
+    { "add_hsv_color", "add_hsv_color <h> <s> <v> <color_name>", cli_cmd_add_hsv_color },
+    { "add_current_color", "add_current_color <color_name>", cli_cmd_add_current_color },
+    { "del_color", "del_color <color_name>", cli_cmd_del_color },
+    { "apply_color", "apply_color <color_name>", cli_cmd_apply_color },
+    { "list_colors", "list_colors - list saved colors", cli_cmd_list_colors },
 };
 
 static const cli_state_handler_t m_state_handlers[CLI_STATE_COUNT] =
@@ -147,6 +161,8 @@ static void cli_queue_str(const char *s)
 
 static void cli_tx_flush(void)
 {
+    if (m_tx_busy) return;
+
     while (m_tx_tail != m_tx_head)
     {
         uint16_t avail = (uint16_t)((m_tx_head >= m_tx_tail)
@@ -155,12 +171,10 @@ static void cli_tx_flush(void)
         ret_code_t ret = app_usbd_cdc_acm_write(&m_app_cdc_acm_cli, &m_tx_buf[m_tx_tail], avail);
         if (ret == NRF_SUCCESS)
         {
-            m_tx_tail = (uint16_t)((m_tx_tail + avail) % CLI_TX_BUF_SIZE);
+            m_tx_size = avail;
+            m_tx_busy = true;
         }
-        else
-        {
-            break;
-        }
+        break;
     }
 }
 
@@ -417,6 +431,150 @@ static void cli_cmd_help(char **argv, uint32_t argc)
     }
 }
 
+static void cli_cmd_add_rgb_color(char **argv, uint32_t argc)
+{
+    if (argc != 5)
+    {
+        cli_queue_str("Usage: add_rgb_color <r> <g> <b> <color_name>\r\n");
+        return;
+    }
+
+    uint32_t r, g, b;
+    if (!cli_parse_uint(argv[1], 0, 255, &r) ||
+        !cli_parse_uint(argv[2], 0, 255, &g) ||
+        !cli_parse_uint(argv[3], 0, 255, &b))
+    {
+        cli_queue_str("Invalid RGB values (expected 0..255)\r\n");
+        return;
+    }
+
+    hsv_t color = rgb_to_hsv((uint8_t)r, (uint8_t)g, (uint8_t)b);
+    if (!color_storage_named_set(argv[4], color))
+    {
+        cli_queue_str("Could not save color (invalid name, color limit reached, or flash error)\r\n");
+        return;
+    }
+
+    cli_queue_str("Color saved\r\n");
+}
+
+static void cli_cmd_add_hsv_color(char **argv, uint32_t argc)
+{
+    if (argc != 5)
+    {
+        cli_queue_str("Usage: add_hsv_color <h> <s> <v> <color_name>\r\n");
+        return;
+    }
+
+    uint32_t h, s, v;
+    if (!cli_parse_uint(argv[1], 0, HUE_MAX - 1, &h) ||
+        !cli_parse_uint(argv[2], 0, PERCENT_MAX, &s) ||
+        !cli_parse_uint(argv[3], 0, PERCENT_MAX, &v))
+    {
+        cli_queue_str("Invalid HSV values (H 0..359, S/V 0..100)\r\n");
+        return;
+    }
+
+    hsv_t color =
+    {
+        .hue = (uint16_t)h,
+        .saturation = (uint8_t)s,
+        .value = (uint8_t)v
+    };
+    if (!color_storage_named_set(argv[4], color))
+    {
+        cli_queue_str("Could not save color (invalid name, color limit reached, or flash error)\r\n");
+        return;
+    }
+
+    cli_queue_str("Color saved\r\n");
+}
+
+static void cli_cmd_add_current_color(char **argv, uint32_t argc)
+{
+    if (argc != 2)
+    {
+        cli_queue_str("Usage: add_current_color <color_name>\r\n");
+        return;
+    }
+
+    if (!color_storage_named_set(argv[1], *m_p_hsv))
+    {
+        cli_queue_str("Could not save color (invalid name, color limit reached, or flash error)\r\n");
+        return;
+    }
+
+    cli_queue_str("Current color saved\r\n");
+}
+
+static void cli_cmd_del_color(char **argv, uint32_t argc)
+{
+    if (argc != 2)
+    {
+        cli_queue_str("Usage: del_color <color_name>\r\n");
+        return;
+    }
+
+    if (!color_storage_named_delete(argv[1]))
+    {
+        cli_queue_str("Color not found or flash error\r\n");
+        return;
+    }
+
+    cli_queue_str("Color deleted\r\n");
+}
+
+static void cli_cmd_apply_color(char **argv, uint32_t argc)
+{
+    if (argc != 2)
+    {
+        cli_queue_str("Usage: apply_color <color_name>\r\n");
+        return;
+    }
+
+    if (!color_storage_named_get(argv[1], m_p_hsv))
+    {
+        cli_queue_str("Color not found\r\n");
+        return;
+    }
+
+    color_storage_save(*m_p_hsv);
+    cli_queue_str("Color applied\r\n");
+}
+
+static void cli_cmd_list_colors(char **argv, uint32_t argc)
+{
+    (void)argv;
+    if (argc != 1)
+    {
+        cli_queue_str("Usage: list_colors\r\n");
+        return;
+    }
+
+    uint32_t count = color_storage_named_count();
+    char buf[64];
+    snprintf(buf, sizeof(buf), "Saved colors (%lu/%u):\r\n",
+             (unsigned long)count, COLOR_STORAGE_NAMED_COLOR_MAX);
+    cli_queue_str(buf);
+
+    for (uint32_t i = 0; i < count; i++)
+    {
+        color_storage_named_color_t color;
+        if (!color_storage_named_get_at(i, &color))
+        {
+            cli_queue_str("Could not read saved color\r\n");
+            return;
+        }
+
+        snprintf(buf, sizeof(buf), "%s: H=%u S=%u V=%u\r\n",
+                 color.name,
+                 (unsigned int)color.color.hue,
+                 (unsigned int)color.color.saturation,
+                 (unsigned int)color.color.value);
+        cli_queue_str(buf);
+    }
+}
+
 
 static void cli_usb_ev_handler(app_usbd_class_inst_t const *p_inst, app_usbd_cdc_acm_user_event_t event)
 {
@@ -429,6 +587,19 @@ static void cli_usb_ev_handler(app_usbd_class_inst_t const *p_inst, app_usbd_cdc
 
         case APP_USBD_CDC_ACM_USER_EVT_PORT_CLOSE:
             cli_fsm(CLI_EVT_PORT_CLOSE);
+            m_tx_head = 0;
+            m_tx_tail = 0;
+            m_tx_size = 0;
+            m_tx_busy = false;
+            break;
+
+        case APP_USBD_CDC_ACM_USER_EVT_TX_DONE:
+            if (m_tx_busy)
+            {
+                m_tx_tail = (uint16_t)((m_tx_tail + m_tx_size) % CLI_TX_BUF_SIZE);
+                m_tx_size = 0;
+                m_tx_busy = false;
+            }
             break;
 
         case APP_USBD_CDC_ACM_USER_EVT_RX_DONE:
